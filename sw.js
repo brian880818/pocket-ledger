@@ -1,4 +1,4 @@
-const CACHE_NAME = "pocket-ledger-v1";
+const CACHE_NAME = "pocket-ledger-v2";
 const APP_FILES = [
   "./",
   "./index.html",
