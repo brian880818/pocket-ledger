@@ -45,19 +45,19 @@ button.secondary{background:#edf3f1;color:#1c6b54}button.ghost{background:#f0f2f
  <label for="amount">金額（NT$）</label><input id="amount" type="number" inputmode="decimal" min="1" placeholder="例如 120">
  <div class="row">
   <div><label for="category">消費類別</label><select id="category"><option>餐飲</option><option>交通</option><option>購物</option><option>娛樂</option><option>生活</option><option>醫療</option><option>旅遊</option><option>其他</option></select></div>
-  <div><label for="method">付款方式</label><select id="method"><option>LINE Pay</option><option>現金</option><option>信用卡</option><option>轉帳</option><option>其他</option></select></div>
+  <div><label for="method">付款方式</label><select id="method"><option selected>現金</option></select></div>
  </div>
  <label for="memo">消費內容</label><input id="memo" placeholder="例如：午餐、便利商店">
  <div class="actions"><button id="add">＋ 新增紀錄</button><button class="secondary" id="voice" type="button">🎙 語音輸入</button></div>
  <p class="note" id="voiceStatus">語音辨識支援度依 iPhone 瀏覽器而異；也可以直接輸入「午餐 120」。</p>
  <div class="quick">
   <button class="ghost" data-cat="餐飲" data-method="現金" data-memo="午餐">現金午餐</button>
-  <button class="ghost" data-cat="餐飲" data-method="LINE Pay" data-memo="飲料">LINE Pay 飲料</button>
+  <button class="ghost" data-cat="餐飲" data-method="現金" data-memo="飲料">現金飲料</button>
   <button class="ghost" data-cat="交通" data-method="現金" data-memo="交通">現金交通</button>
  </div>
 </section>
 <section class="card">
- <div style="display:flex;justify-content:space-between;align-items:center"><b>最近紀錄</b><select id="filter" style="width:auto;padding:8px"><option value="all">全部方式</option><option>LINE Pay</option><option>現金</option><option>信用卡</option><option>轉帳</option><option>其他</option></select></div>
+ <div style="display:flex;justify-content:space-between;align-items:center"><b>最近紀錄</b><select id="filter" style="width:auto;padding:8px"><option value="all">全部方式</option><option selected>現金</option></select></div>
  <div id="transactions"><div class="empty">還沒有消費紀錄，新增第一筆吧。</div></div>
 </section>
 <section class="card">
@@ -70,7 +70,16 @@ button.secondary{background:#edf3f1;color:#1c6b54}button.ghost{background:#f0f2f
 const $=id=>document.getElementById(id);
 const key='pocket-ledger-v1';
 let tx=load();
-function load(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}
+function load(){
+ try{
+  const data=JSON.parse(localStorage.getItem(key)||'[]');
+  if(!Array.isArray(data))return [];
+  let changed=false;
+  data.forEach(t=>{if(t.method!=='現金'){t.method='現金';changed=true}});
+  if(changed)localStorage.setItem(key,JSON.stringify(data));
+  return data;
+ }catch(e){return []}
+}
 function save(){localStorage.setItem(key,JSON.stringify(tx));render()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -118,7 +127,7 @@ $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  const lines=(await file.text()).replace(/^\ufeff/,'').split(/\r?\n/).filter(Boolean);
  const parse=line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out};
- const data=lines.slice(1).map(parse).filter(r=>r.length>=5&&Number(r[1])>0).map(r=>({id:Date.now()+Math.random(),date:r[0],amount:Number(r[1]),category:r[2],method:r[3],memo:r[4],created:Date.parse(r[0])||Date.now()}));
+ const data=lines.slice(1).map(parse).filter(r=>r.length>=5&&Number(r[1])>0).map(r=>({id:Date.now()+Math.random(),date:r[0],amount:Number(r[1]),category:r[2],method:'現金',memo:r[4],created:Date.parse(r[0])||Date.now()}));
  if(data.length){tx.push(...data);save();alert('已匯入 '+data.length+' 筆紀錄')}else alert('找不到有效資料');
  e.target.value='';
 };
