@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#182b3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Pocket Ledger｜個人記帳</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17202b;background:#f6f7f9}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));max-width:620px;margin-inline:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 2px 12px}
+h1{font-size:22px;margin:0}small,.muted{color:#77818d}.card{background:white;border:1px solid #e8ebef;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 3px 14px #1a2a3a08}
+.hero{background:#182b3d;color:white}.hero small{color:#c4d0db}.amount{font-size:34px;font-weight:750;margin:8px 0 2px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+label{display:block;font-size:13px;color:#596573;margin:12px 0 6px}
+input,select,button{font:inherit;border-radius:12px;border:1px solid #dce2e8;padding:12px;width:100%;background:white;color:#17202b}
+button{border:0;background:#1c6b54;color:white;font-weight:650;cursor:pointer}
+button.secondary{background:#edf3f1;color:#1c6b54}button.ghost{background:#f0f2f5;color:#394553}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.quick button{font-size:13px;padding:10px 5px}
+.list{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eef0f2}.list:last-child{border:0}
+.dot{width:38px;height:38px;border-radius:13px;background:#eef3f1;display:grid;place-items:center;font-size:18px}
+.detail{flex:1;min-width:0}.detail b{display:block;font-size:14px}.detail small{font-size:12px}
+.money{font-weight:700;white-space:nowrap}.empty{text-align:center;padding:24px;color:#84909b}
+.actions{display:flex;gap:8px;margin-top:12px}.actions button{font-size:13px}
+.note{font-size:12px;line-height:1.5;color:#75808b;margin:10px 2px}
+</style>
+</head>
+<body>
+<header><div><h1>我的記帳本</h1><small id="today"></small></div><span aria-hidden="true">🪙</span></header>
+<section class="card hero">
+ <small>本月累計支出</small><div class="amount" id="total">NT$ 0</div>
+ <small id="count">目前 0 筆交易</small>
+</section>
+<section class="card">
+ <b>快速記一筆</b>
+ <label for="amount">金額（NT$）</label><input id="amount" type="number" inputmode="decimal" min="1" placeholder="例如 120">
+ <div class="row">
+  <div><label for="category">消費類別</label><select id="category"><option>餐飲</option><option>交通</option><option>購物</option><option>娛樂</option><option>生活</option><option>醫療</option><option>旅遊</option><option>其他</option></select></div>
+  <div><label for="method">付款方式</label><select id="method"><option>LINE Pay</option><option>現金</option><option>信用卡</option><option>轉帳</option><option>其他</option></select></div>
+ </div>
+ <label for="memo">消費內容</label><input id="memo" placeholder="例如：午餐、便利商店">
+ <div class="actions"><button id="add">＋ 新增紀錄</button><button class="secondary" id="voice" type="button">🎙 語音輸入</button></div>
+ <p class="note" id="voiceStatus">語音辨識支援度依 iPhone 瀏覽器而異；也可以直接輸入「午餐 120」。</p>
+ <div class="quick">
+  <button class="ghost" data-cat="餐飲" data-method="現金" data-memo="午餐">現金午餐</button>
+  <button class="ghost" data-cat="餐飲" data-method="LINE Pay" data-memo="飲料">LINE Pay 飲料</button>
+  <button class="ghost" data-cat="交通" data-method="現金" data-memo="交通">現金交通</button>
+ </div>
+</section>
+<section class="card">
+ <div style="display:flex;justify-content:space-between;align-items:center"><b>最近紀錄</b><select id="filter" style="width:auto;padding:8px"><option value="all">全部方式</option><option>LINE Pay</option><option>現金</option><option>信用卡</option><option>轉帳</option><option>其他</option></select></div>
+ <div id="transactions"><div class="empty">還沒有消費紀錄，新增第一筆吧。</div></div>
+</section>
+<section class="card">
+ <b>資料管理</b><p class="note">紀錄存在這個瀏覽器的本機儲存空間。清除網站資料或更換手機前，請先匯出備份。</p>
+ <div class="actions"><button class="secondary" id="export">匯出 CSV 備份</button><button class="ghost" id="importBtn">匯入 CSV</button></div>
+ <input id="file" type="file" accept=".csv,text/csv" hidden>
+</section>
+<p class="note">提醒：此版本不會直接讀取 LINE Pay 帳戶或其他 App 通知。LINE Pay 交易需先透過可用的收據／資料匯入方式處理。請勿將銀行密碼、驗證碼或完整卡號輸入本工具。</p>
+<script>
+const $=id=>document.getElementById(id);
+const key='pocket-ledger-v1';
+let tx=load();
+function load(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}
+function save(){localStorage.setItem(key,JSON.stringify(tx));render()}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function monthKey(d){return d.slice(0,7)}
+function render(){
+ const now=new Date(),ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+ const items=tx.filter(t=>monthKey(t.date)===ym);
+ $('total').textContent='NT$ '+items.reduce((s,t)=>s+t.amount,0).toLocaleString('zh-TW');
+ $('count').textContent='本月 '+items.length+' 筆交易';
+ const f=$('filter').value,shown=[...tx].filter(t=>f==='all'||t.method===f).sort((a,b)=>b.created-a);
+ $('transactions').innerHTML=shown.length?shown.map(t=>`<div class="list"><div class="dot">${({餐飲:'🍜',交通:'🚌',購物:'🛍️',娛樂:'🎮',生活:'🏠',醫療:'💊',旅遊:'✈️',其他:'🧾'})[t.category]||'🧾'}</div><div class="detail"><b>${esc(t.memo||t.category)}</b><small>${esc(t.date)} · ${esc(t.category)} · ${esc(t.method)}</small></div><div class="money">−${t.amount.toLocaleString('zh-TW')}</div><button class="ghost" style="width:auto;padding:7px 9px" data-del="${t.id}" aria-label="刪除">✕</button></div>`).join(''):'<div class="empty">目前沒有符合條件的紀錄。</div>';
+}
+$('today').textContent=new Date().toLocaleDateString('zh-TW',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
+$('add').onclick=()=>{
+ const amount=Number($('amount').value);if(!Number.isFinite(amount)||amount<=0){alert('請輸入正確金額');return}
+ const now=new Date();tx.push({id:Date.now()+Math.random(),amount,category:$('category').value,method:$('method').value,memo:$('memo').value.trim()||$('category').value,date:now.toISOString().slice(0,10),created:Date.now()});
+ save();$('amount').value='';$('memo').value='';
+};
+document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.cat;$('method').value=b.dataset.method;$('memo').value=b.dataset.memo;$('amount').focus()});
+$('filter').onchange=render;
+$('transactions').onclick=e=>{const id=e.target.dataset.del;if(id&&confirm('確定刪除這筆紀錄？')){tx=tx.filter(t=>String(t.id)!==id);save()}};
+$('export').onclick=()=>{
+ const rows=[['date','amount','category','method','memo'],...tx.map(t=>[t.date,t.amount,t.category,t.method,t.memo])];
+ const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=url;a.download='我的記帳備份.csv';a.click();URL.revokeObjectURL(url);
+};
+$('importBtn').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const lines=(await file.text()).replace(/^\ufeff/,'').split(/\r?\n/).filter(Boolean);
+ const parse=line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out};
+ const data=lines.slice(1).map(parse).filter(r=>r.length>=5&&Number(r[1])>0).map(r=>({id:Date.now()+Math.random(),date:r[0],amount:Number(r[1]),category:r[2],method:r[3],memo:r[4],created:Date.parse(r[0])||Date.now()}));
+ if(data.length){tx.push(...data);save();alert('已匯入 '+data.length+' 筆紀錄')}else alert('找不到有效資料');
+ e.target.value='';
+};
+$('voice').onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('voiceStatus').textContent='目前瀏覽器不支援語音辨識，請改用鍵盤輸入。';return}
+ const rec=new SR();rec.lang='zh-TW';rec.interimResults=false;
+ $('voiceStatus').textContent='正在聆聽，請說「午餐 120 元」…';
+ rec.onresult=e=>{const s=e.results[0][0].transcript;$('memo').value=s;const m=s.match(/(\d+(?:\.\d+)?)/);if(m)$('amount').value=m[1];$('voiceStatus').textContent='辨識結果：'+s+'（請確認金額與類別後新增）'};
+ rec.onerror=()=>{$('voiceStatus').textContent='語音辨識未成功，請手動輸入。'};rec.start();
+};
+render();
+</script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Service worker registration failed", err))); }</script>
+</body></html>
