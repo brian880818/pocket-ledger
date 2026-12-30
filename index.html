@@ -31,7 +31,13 @@ button.secondary{background:#edf3f1;color:#1c6b54}button.ghost{background:#f0f2f
 <body>
 <header><div><h1>我的記帳本</h1><small id="today"></small></div><span aria-hidden="true">🪙</span></header>
 <section class="card hero">
- <small>本月累計支出</small><div class="amount" id="total">NT$ 0</div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+  <small id="periodLabel">本日總支出</small>
+  <select id="period" aria-label="統計期間" style="width:auto;min-width:108px;padding:8px 10px;background:#fff;color:#17202b">
+   <option value="day">日</option><option value="week">週</option><option value="month" selected>月</option><option value="year">年</option>
+  </select>
+ </div>
+ <div class="amount" id="total">NT$ 0</div>
  <small id="count">目前 0 筆交易</small>
 </section>
 <section class="card">
@@ -67,23 +73,40 @@ let tx=load();
 function load(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}
 function save(){localStorage.setItem(key,JSON.stringify(tx));render()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function monthKey(d){return d.slice(0,7)}
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function inSelectedPeriod(dateText,period,now){
+ const today=dateKey(now);
+ if(period==='day') return dateText===today;
+ if(period==='month') return dateText.slice(0,7)===today.slice(0,7);
+ if(period==='year') return dateText.slice(0,4)===String(now.getFullYear());
+ const d=new Date(dateText+'T12:00:00');
+ const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ const day=(start.getDay()+6)%7;
+ start.setDate(start.getDate()-day);
+ const end=new Date(start);end.setDate(start.getDate()+7);
+ return d>=start && d<end;
+}
 function render(){
- const now=new Date(),ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
- const items=tx.filter(t=>monthKey(t.date)===ym);
- $('total').textContent='NT$ '+items.reduce((s,t)=>s+t.amount,0).toLocaleString('zh-TW');
- $('count').textContent='本月 '+items.length+' 筆交易';
- const f=$('filter').value,shown=[...tx].filter(t=>f==='all'||t.method===f).sort((a,b)=>b.created-a);
- $('transactions').innerHTML=shown.length?shown.map(t=>`<div class="list"><div class="dot">${({餐飲:'🍜',交通:'🚌',購物:'🛍️',娛樂:'🎮',生活:'🏠',醫療:'💊',旅遊:'✈️',其他:'🧾'})[t.category]||'🧾'}</div><div class="detail"><b>${esc(t.memo||t.category)}</b><small>${esc(t.date)} · ${esc(t.category)} · ${esc(t.method)}</small></div><div class="money">−${t.amount.toLocaleString('zh-TW')}</div><button class="ghost" style="width:auto;padding:7px 9px" data-del="${t.id}" aria-label="刪除">✕</button></div>`).join(''):'<div class="empty">目前沒有符合條件的紀錄。</div>';
+ const now=new Date(),period=$('period').value;
+ const labels={day:'本日總支出',week:'本週總支出',month:'本月總支出',year:'本年總支出'};
+ const names={day:'今日',week:'本週',month:'本月',year:'今年'};
+ $('periodLabel').textContent=labels[period];
+ const items=tx.filter(t=>inSelectedPeriod(t.date,period,now));
+ const sum=items.reduce((s,t)=>s+Number(t.amount||0),0);
+ $('total').textContent='NT$ '+sum.toLocaleString('zh-TW');
+ $('count').textContent=names[period]+' '+items.length+' 筆交易';
+ const f=$('filter').value,shown=items.filter(t=>f==='all'||t.method===f).sort((a,b)=>b.created-a);
+ $('transactions').innerHTML=shown.length?shown.map(t=>`<div class="list"><div class="dot">${({餐飲:'🍜',交通:'🚌',購物:'🛍️',娛樂:'🎮',生活:'🏠',醫療:'💊',旅遊:'✈️',其他:'🧾'})[t.category]||'🧾'}</div><div class="detail"><b>${esc(t.memo||t.category)}</b><small>${esc(t.date)} · ${esc(t.category)} · ${esc(t.method)}</small></div><div class="money">−${Number(t.amount).toLocaleString('zh-TW')}</div><button class="ghost" style="width:auto;padding:7px 9px" data-del="${t.id}" aria-label="刪除">✕</button></div>`).join(''):'<div class="empty">這個期間沒有符合條件的紀錄。</div>';
 }
 $('today').textContent=new Date().toLocaleDateString('zh-TW',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
 $('add').onclick=()=>{
  const amount=Number($('amount').value);if(!Number.isFinite(amount)||amount<=0){alert('請輸入正確金額');return}
- const now=new Date();tx.push({id:Date.now()+Math.random(),amount,category:$('category').value,method:$('method').value,memo:$('memo').value.trim()||$('category').value,date:now.toISOString().slice(0,10),created:Date.now()});
+ const now=new Date();tx.push({id:Date.now()+Math.random(),amount,category:$('category').value,method:$('method').value,memo:$('memo').value.trim()||$('category').value,date:dateKey(now),created:Date.now()});
  save();$('amount').value='';$('memo').value='';
 };
 document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.cat;$('method').value=b.dataset.method;$('memo').value=b.dataset.memo;$('amount').focus()});
 $('filter').onchange=render;
+$('period').onchange=render;
 $('transactions').onclick=e=>{const id=e.target.dataset.del;if(id&&confirm('確定刪除這筆紀錄？')){tx=tx.filter(t=>String(t.id)!==id);save()}};
 $('export').onclick=()=>{
  const rows=[['date','amount','category','method','memo'],...tx.map(t=>[t.date,t.amount,t.category,t.method,t.memo])];
