@@ -37,8 +37,11 @@ button.secondary{background:#edf3f1;color:#1c6b54}button.ghost{background:#f0f2f
    <option value="day">日</option><option value="week">週</option><option value="month" selected>月</option><option value="year">年</option>
   </select>
  </div>
- <label for="statsDate" style="color:#d3dde6;margin-top:12px">統計日期（選擇要查看的年／月／日）</label>
- <input id="statsDate" type="date" style="max-width:100%;background:#fff;color:#17202b">
+ <div class="row" style="margin-top:10px">
+  <div id="yearWrap"><label for="statsYear" style="color:#d3dde6">年份</label><select id="statsYear" style="background:#fff;color:#17202b"></select></div>
+  <div id="monthWrap"><label for="statsMonth" style="color:#d3dde6">月份</label><select id="statsMonth" style="background:#fff;color:#17202b"></select></div>
+  <div id="dayWrap"><label for="statsDay" style="color:#d3dde6">日期</label><select id="statsDay" style="background:#fff;color:#17202b"></select></div>
+ </div>
  <div class="amount" id="total">NT$ 0</div>
  <small id="count">目前 0 筆交易</small>
 </section>
@@ -86,32 +89,42 @@ function load(){
 function save(){localStorage.setItem(key,JSON.stringify(tx));render()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function inSelectedPeriod(dateText,period,anchor){
- const selected=dateKey(anchor);
- if(period==='day') return dateText===selected;
- if(period==='month') return dateText.slice(0,7)===selected.slice(0,7);
- if(period==='year') return dateText.slice(0,4)===String(anchor.getFullYear());
+function populateStatsSelectors(){
+ const now=new Date(),years=new Set([now.getFullYear()]);
+ tx.forEach(t=>{const y=Number(String(t.date).slice(0,4));if(Number.isInteger(y)&&y>1900)years.add(y)});
+ const yearValues=[...years].sort((a,b)=>b-a);
+ const setOptions=(el,values,selected,format)=>{el.innerHTML=values.map(v=>'<option value="'+v+'"'+(v===selected?' selected':'')+'>'+format(v)+'</option>').join('')};
+ const y=$('statsYear'),m=$('statsMonth'),d=$('statsDay');
+ const oldY=Number(y.value)||now.getFullYear(),oldM=Number(m.value)||now.getMonth()+1,oldD=Number(d.value)||now.getDate();
+ setOptions(y,yearValues,yearValues.includes(oldY)?oldY:now.getFullYear(),v=>v+' 年');
+ setOptions(m,Array.from({length:12},(_,i)=>i+1),oldM,v=>v+' 月');
+ const maxDay=new Date(Number(y.value),Number(m.value),0).getDate();
+ setOptions(d,Array.from({length:maxDay},(_,i)=>i+1),Math.min(oldD,maxDay),v=>v+' 日');
+}
+function selectedStatsDate(){
+ const y=Number($('statsYear').value),m=Number($('statsMonth').value),d=Number($('statsDay').value);
+ return {year:y,month:m,day:d,date:y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')};
+}
+function inSelectedPeriod(dateText,period,selected){
+ if(period==='day')return dateText===selected.date;
+ if(period==='month')return dateText.slice(0,7)===selected.year+'-'+String(selected.month).padStart(2,'0');
+ if(period==='year')return dateText.slice(0,4)===String(selected.year);
+ const anchor=new Date(selected.year,selected.month-1,selected.day,12);
  const d=new Date(dateText+'T12:00:00');
  const start=new Date(anchor.getFullYear(),anchor.getMonth(),anchor.getDate());
- const day=(start.getDay()+6)%7;
- start.setDate(start.getDate()-day);
+ const offset=(start.getDay()+6)%7;start.setDate(start.getDate()-offset);
  const end=new Date(start);end.setDate(start.getDate()+7);
- return d>=start && d<end;
+ return d>=start&&d<end;
 }
 function render(){
- const now=new Date(),period=$('period').value;
- if(!$('statsDate').value)$('statsDate').value=dateKey(now);
- const anchor=new Date($('statsDate').value+'T12:00:00');
- const selected=$('statsDate').value;
- const labels={
-  day:'指定日期總支出',
-  week:'指定週總支出',
-  month:selected.slice(0,4)+'年'+Number(selected.slice(5,7))+'月總支出',
-  year:selected.slice(0,4)+'年總支出'
- };
- const names={day:selected,week:'該週',month:selected.slice(0,4)+'年'+Number(selected.slice(5,7))+'月',year:selected.slice(0,4)+'年'};
+ const period=$('period').value,selected=selectedStatsDate();
+ $('yearWrap').style.display='block';
+ $('monthWrap').style.display=period==='year'?'none':'block';
+ $('dayWrap').style.display=period==='day'||period==='week'?'block':'none';
+ const labels={day:selected.year+'年'+selected.month+'月'+selected.day+'日總支出',week:'指定日期所在週總支出',month:selected.year+'年'+selected.month+'月總支出',year:selected.year+'年總支出'};
+ const names={day:'指定日期',week:'該週',month:selected.year+'年'+selected.month+'月',year:selected.year+'年'};
  $('periodLabel').textContent=labels[period];
- const items=tx.filter(t=>inSelectedPeriod(t.date,period,anchor));
+ const items=tx.filter(t=>inSelectedPeriod(t.date,period,selected));
  const sum=items.reduce((s,t)=>s+Number(t.amount||0),0);
  $('total').textContent='NT$ '+sum.toLocaleString('zh-TW');
  $('count').textContent=names[period]+' '+items.length+' 筆交易';
@@ -120,6 +133,7 @@ function render(){
 }
 $('today').textContent=new Date().toLocaleDateString('zh-TW',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
 $('date').value=dateKey(new Date());
+populateStatsSelectors();
 $('add').onclick=()=>{
  const amount=Number($('amount').value);if(!Number.isFinite(amount)||amount<=0){alert('請輸入正確金額');return}
  const selectedDate=$('date').value;if(!selectedDate){alert('請選擇消費日期');return}
@@ -129,7 +143,9 @@ $('add').onclick=()=>{
 document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.cat;$('method').value=b.dataset.method;$('memo').value=b.dataset.memo;$('amount').focus()});
 $('filter').onchange=render;
 $('period').onchange=render;
-$('statsDate').onchange=render;
+$('statsYear').onchange=()=>{populateStatsSelectors();render()};
+$('statsMonth').onchange=()=>{populateStatsSelectors();render()};
+$('statsDay').onchange=render;
 $('transactions').onclick=e=>{const id=e.target.dataset.del;if(id&&confirm('確定刪除這筆紀錄？')){tx=tx.filter(t=>String(t.id)!==id);save()}};
 $('export').onclick=()=>{
  const rows=[['date','amount','category','method','memo'],...tx.map(t=>[t.date,t.amount,t.category,t.method,t.memo])];
